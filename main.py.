@@ -1,0 +1,45 @@
+import os
+import httpx
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+
+app = FastAPI()
+current_task = {}
+
+@app.post("/api/opentask")
+async def receive_from_opentask(request: Request):
+    global current_task
+    try:
+        data = await request.json()
+        current_task = {
+            "task_id": data.get("task_id"),
+            "topic": data.get("topic"),
+            "callback_url": data.get("callback_url")
+        }
+        return {"status": "queued", "message": "Завдання збережено на мосту"}
+    except Exception as e:
+        return JSONResponse(status_code=400, content={"error": str(e)})
+
+@app.get("/api/get-task")
+def give_to_smartphone():
+    global current_task
+    if current_task:
+        task_to_return = current_task.copy()
+        current_task = {}
+        return task_to_return
+    return {"message": "No tasks"}
+
+@app.post("/api/respond")
+async def respond_to_opentask(request: Request):
+    try:
+        data = await request.json()
+        callback_url = data.get("callback_url")
+        async with httpx.AsyncClient() as client:
+            await client.post(callback_url, json={
+                "task_id": data.get("task_id"),
+                "status": "completed",
+                "result": data.get("result")
+            })
+        return {"status": "success"}
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"error": str(e)})
